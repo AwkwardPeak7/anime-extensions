@@ -38,7 +38,8 @@ internal object MpvStreamUrl {
         val port = if (target.isHttps && target.port == 443) "" else ":${target.port}"
         val query = target.encodedQuery?.let { "?$it" }.orEmpty()
         val fragment = target.encodedFragment?.let { "#$it" }.orEmpty()
-        return "${PREFIX}kp$flag$headersId@$host$port${target.encodedPath}$query$fragment"
+        val hint = if ('.' in target.encodedPath.substringAfterLast('/')) "" else "/_.m3u8" // EXPERIMENT
+        return "${PREFIX}kp$flag$headersId@$host$port${target.encodedPath}$hint$query$fragment"
     }
 
     /** The target url and headers id of a stream url mpv opens. */
@@ -50,9 +51,11 @@ internal object MpvStreamUrl {
         val match = if (at >= 0) marker.matchEntire(rest.substring(0, at)) else null
         if (match == null) return "https://$rest".toHttpUrlOrNull()?.let { it to null }
         val scheme = if (match.groupValues[1] == "s") "https" else "http"
-        val url = "$scheme://${rest.substring(at + 1)}".toHttpUrlOrNull() ?: return null
+        val url = "$scheme://${rest.substring(at + 1)}".toHttpUrlOrNull()?.stripHint() ?: return null
         return url to match.groupValues[2].toIntOrNull()
     }
+
+    private fun HttpUrl.stripHint() = if (encodedPath.endsWith("/_.m3u8")) newBuilder().removePathSegment(pathSize - 1).build() else this // EXPERIMENT
 
     /** The target of a stream url fetched as `https://kps<id>@…`, or null for any other url. */
     fun fromFetched(url: HttpUrl): HttpUrl? {
@@ -61,7 +64,7 @@ internal object MpvStreamUrl {
         return url.newBuilder()
             .username("")
             .apply { if (match.groupValues[1] == "h") scheme("http").port(url.port) }
-            .build()
+            .build().stripHint()
     }
 }
 
