@@ -3,8 +3,23 @@ package keiyoushi.source
 import android.util.Log
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import java.io.InputStream
+import java.nio.ByteBuffer
 
 internal object AppFeatures {
+    /** Animiru's mpv opens `okhttp://` urls through the source (extensions-lib 18). */
+    val animiruMpvStreams: Boolean by lazy {
+        try {
+            AnimeHttpSource::class.java.getMethod("createMPVStreamFactory")
+            val streamable = Class.forName("eu.kanade.tachiyomi.animesource.model.MPVStreamable", false, AnimeHttpSource::class.java.classLoader)
+            streamable.getMethod("read", ByteBuffer::class.java)
+            streamable.getMethod("seek", Long::class.javaPrimitiveType)
+            listOf("size", "cancel", "close").forEach { streamable.getMethod(it) }
+            true
+        } catch (_: ReflectiveOperationException) {
+            false
+        }
+    }
+
     private val isLib17: Boolean by lazy {
         runCatching { AnimeHttpSource::class.java.getMethod("createHttpServer") }.isSuccess
     }
